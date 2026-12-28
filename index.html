@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Rauswurf</title>
+  <link rel="stylesheet" href="style.css?v=4">
+</head>
+<body>
+  <main>
+    <h1>Rauswurf</h1>
+
+    <section id="lobby">
+      <label>Dein Name <input id="name" maxlength="16" autocomplete="off" data-bwignore></label>
+      <button id="create">Neues Spiel eröffnen</button>
+      <div class="row" id="localRow" hidden>
+        <button id="local">Allein testen (nur lokal)</button>
+        <label>Spieler <select id="localCount"><option>2</option><option selected>3</option><option>4</option><option>5</option><option>6</option><option>7</option><option>8</option></select></label>
+      </div>
+      <div class="row" id="joinRow">
+        <button id="join" hidden>Beitreten</button>
+      </div>
+    </section>
+
+    <section id="room" hidden>
+      <div class="row" id="invite">
+        <span>Schick deinen Freunden den Link:</span>
+        <button id="copy">Einladungslink kopieren</button>
+      </div>
+      <ul id="players"></ul>
+      <div id="media" hidden>
+        <span>Eigene Memes &amp; Musik (nur für diese Runde):</span>
+        <label class="pick">Ordner wählen<input id="folder" type="file" webkitdirectory></label>
+        <label class="pick">Dateien wählen<input id="files" type="file" multiple accept="image/*,audio/*"></label>
+      </div>
+      <p id="mediaStatus" role="status"></p>
+      <button id="start" hidden>Spiel starten</button>
+      <div id="status" aria-live="polite">
+        <p id="headline"></p>
+        <p id="task"></p>
+        <p id="info"></p>
+      </div>
+      <div id="table">
+        <div id="stage">
+          <div id="board"></div>
+          <div id="pop" aria-hidden="true"></div>
+          <div id="fx" aria-hidden="true" hidden></div>
+          <div id="ask" role="dialog" aria-label="Schlagen" hidden>
+            <strong id="askTitle"></strong>
+            <button id="withFx">Mit Animation 💥</button>
+            <button id="noFx">Ohne Animation</button>
+            <button id="cancelFx">Doch nicht</button>
+          </div>
+        </div>
+        <div id="dice">
+          <button id="die" aria-label="Würfeln"><span id="cube"></span></button>
+          <p id="dieText">Würfeln</p>
+        </div>
+      </div>
+      <div id="controls" hidden>
+        <button id="pass" hidden>Aussetzen</button>
+        <button id="skip" hidden>Abwesenden überspringen</button>
+        <button id="again" hidden>Neue Runde</button>
+      </div>
+      <div id="cheat" hidden><span>Test: Wurf festlegen</span></div>
+      <p class="hint">Figur auf das markierte Feld ziehen, oder Figur und dann Feld antippen. Gestrichelter roter Ring = Rückwärts schlagen.</p>
+    </section>
+
+    <p id="error" role="alert"></p>
+  </main>
+  <script src="https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js"></script>
+  <script src="net.js?v=4"></script>
+  <script src="logic.js?v=4"></script>
+  <div id="audio">
+    <input id="volume" type="range" min="0" max="100" aria-label="Lautstärke der Musik">
+    <button id="allSound"></button>
+    <button id="speaker"></button>
+  </div>
+  <script src="sound.js?v=4"></script>
+  <script src="media.js?v=4"></script>
+  <script src="app.js?v=4"></script>
+</body>
+</html>
