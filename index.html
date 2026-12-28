@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Rauswurf</title>
-  <link rel="stylesheet" href="style.css?v=8">
+  <link rel="stylesheet" href="style.css?v=10">
 </head>
 <body>
   <main>
@@ -28,13 +28,6 @@
         <button id="copy">Einladungslink kopieren</button>
       </div>
       <label id="rejoinRow" hidden><input type="checkbox" id="rejoin"> Beitreten während der Runde erlauben</label>
-      <div id="media" hidden>
-        <span>Eigene Memes &amp; Musik (nur für diese Runde):</span>
-        <label class="pick">Ordner wählen<input id="folder" type="file" webkitdirectory></label>
-        <label class="pick">Dateien wählen<input id="files" type="file" multiple accept="image/*,audio/*"></label>
-      </div>
-      <p id="mediaStatus" role="status"></p>
-      <button id="start" hidden>Spiel starten</button>
       <div id="status" aria-live="polite">
         <p id="headline"></p>
         <p id="task"></p>
@@ -43,6 +36,14 @@
       <div id="table">
         <div id="stage">
           <div id="board"></div>
+          <div id="setup">
+          <div id="media" hidden>
+            <span>Eigene Memes &amp; Musik (nur für diese Runde):</span>
+            <label class="pick">Ordner wählen<input id="folder" type="file" webkitdirectory></label>
+            <label class="pick">Dateien wählen<input id="files" type="file" multiple accept="image/*,audio/*"></label>
+          </div>
+            <button id="start" hidden>Spiel starten</button>
+          </div>
           <div id="pop" aria-hidden="true"></div>
           <div id="fx" aria-hidden="true" hidden></div>
           <div id="ask" role="dialog" aria-label="Schlagen" hidden>
@@ -57,6 +58,8 @@
           <p id="dieText">Würfeln</p>
         </div>
       </div>
+      <div id="below"></div>
+      <p id="mediaStatus" role="status"></p>
       <div id="controls" hidden>
         <button id="pass" hidden>Aussetzen</button>
         <button id="skip" hidden>Abwesenden überspringen</button>
@@ -81,6 +84,6 @@
   </div>
   <script src="sound.js?v=8"></script>
   <script src="media.js?v=4"></script>
-  <script src="app.js?v=8"></script>
+  <script src="app.js?v=9"></script>
 </body>
 </html>

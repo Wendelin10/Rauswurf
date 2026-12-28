@@ -577,10 +577,13 @@
     nameTags(players, state);
     popUp(state, mine);
 
-    $('dice').hidden = !state;
+    $('dice').style.visibility = state ? '' : 'hidden'; // behält seinen Platz, das Brett rückt nicht
     $('controls').hidden = !state;
     // Dateien wählt der Host vor dem Start (oder erneut nach dem Neuladen)
     $('media').hidden = !(isHost && (!state || !Media.manifest().length));
+    // im laufenden Spiel darf die Auswahl das Brett nicht verdecken
+    const home = $(state ? 'below' : 'setup');
+    if ($('media').parentNode !== home) home.prepend($('media'));
     const canRoll = mine && !rolling && state.phase === 'roll';
     $('die').disabled = !canRoll;
     $('die').className = canRoll ? 'ready' : rolling ? 'spinning' : '';
