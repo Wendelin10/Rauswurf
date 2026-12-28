@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Rauswurf</title>
-  <link rel="stylesheet" href="style.css?v=10">
+  <link rel="stylesheet" href="style.css?v=15">
 </head>
 <body>
   <main>
@@ -37,6 +37,11 @@
         <div id="stage">
           <div id="board"></div>
           <div id="setup">
+            <div id="colors" hidden></div>
+            <div id="options" hidden>
+              <label><input type="checkbox" id="useCards" checked> Mit Joker-Karten spielen</label>
+              <label><input type="checkbox" id="short"> Kurzrunde (ca. 15 Min.)</label>
+            </div>
           <div id="media" hidden>
             <span>Eigene Memes &amp; Musik (nur für diese Runde):</span>
             <label class="pick">Ordner wählen<input id="folder" type="file" webkitdirectory></label>
@@ -56,6 +61,7 @@
         <div id="dice">
           <button id="die" aria-label="Würfeln"><span id="cube"></span></button>
           <p id="dieText">Würfeln</p>
+          <div id="cards" hidden></div>
         </div>
       </div>
       <div id="below"></div>
@@ -73,7 +79,7 @@
   </main>
   <script src="https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js"></script>
   <script src="net.js?v=4"></script>
-  <script src="logic.js?v=4"></script>
+  <script src="logic.js?v=17"></script>
   <div id="audio">
     <div id="sliders">
       <label title="Musik">🎵 <input id="volume" type="range" min="0" max="100" aria-label="Lautstärke der Musik"></label>
@@ -84,6 +90,6 @@
   </div>
   <script src="sound.js?v=8"></script>
   <script src="media.js?v=4"></script>
-  <script src="app.js?v=9"></script>
+  <script src="app.js?v=17"></script>
 </body>
 </html>

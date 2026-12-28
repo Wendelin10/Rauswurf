@@ -1,8 +1,16 @@
 // Oberfläche + Netzwerk. Der Ersteller ("Host") würfelt und prüft alle Züge, die anderen zeigen nur an.
 (function () {
   const $ = (id) => document.getElementById(id);
-  const COLORS = ['#e12d39', '#2186eb', '#27ab83', '#8e44ad', '#f07c1b', '#e64980', '#f2c200', '#8d5524'];
-  const NAMES = ['Rot', 'Blau', 'Grün', 'Lila', 'Orange', 'Pink', 'Gelb', 'Braun'];
+  const COLORS = ['#e12d39', '#2186eb', '#27ab83', '#8e44ad', '#f07c1b', '#e64980', '#f2c200', '#8d5524', '#1a1a1a'];
+  const NAMES = ['Rot', 'Blau', 'Grün', 'Lila', 'Orange', 'Pink', 'Gelb', 'Braun', 'Schwarz'];
+
+  // Farbe je Platz: gewählte Farben zuerst, freie Plätze bekommen die übrigen
+  function palette(players) {
+    const colors = players.map((p, seat) => (p ? p.color ?? seat : null));
+    const free = COLORS.map((_, i) => i).filter((i) => !colors.includes(i));
+    colors.forEach((c, seat) => { if (c === null && free.includes(seat)) colors[seat] = free.splice(free.indexOf(seat), 1)[0]; });
+    return colors.map((c) => COLORS[c ?? free.shift()]);
+  }
 
   // Feldpositionen in Zelleneinheiten ab der Mitte; mit 4 Armen ergibt das das klassische Kreuz
   function layout(arms) {
@@ -48,8 +56,10 @@
   function publicView() {
     const s = room.state;
     return {
-      players: room.players.map((p, seat) => p && { name: p.name, online: online(seat) }),
+      players: room.players.map((p, seat) => p && { name: p.name, color: p.color ?? seat, online: online(seat) }),
       state: s,
+      useCards: room.useCards !== false,
+      short: !!room.short,
       media: Media.manifest(),
       moves: s && s.phase === 'move' ? Logic.legalMoves(s, s.die) : [],
       canPass: !!s && Logic.canPass(s),
@@ -57,8 +67,8 @@
   }
 
   function broadcast() {
-    if (local) mySeat = room.state.turn;
-    else sessionStorage.room = JSON.stringify({ code, players: room.players, state: room.state, rejoin: room.rejoin });
+    if (local) mySeat = room.state ? room.state.turn : 0;
+    else sessionStorage.room = JSON.stringify({ code, players: room.players, state: room.state, rejoin: room.rejoin, useCards: room.useCards, short: room.short });
     const v = publicView();
     room.players.forEach((p, seat) => { if (p && seat && !local) net.send(p.token, { type: 'view', view: v, seat }); });
     view = v;
@@ -71,6 +81,14 @@
       const seats = [...room.players.keys()].filter((i) => room.players[i]);
       if (seats.length < 2) return;
       room.state = Logic.newGame(seats);
+      room.state.useCards = room.useCards !== false;
+      if (room.short) Logic.startShort(room.state);
+    } else if (action.type === 'color') {
+      // nur vor dem Start oder zwischen zwei Runden, und nur eine freie Farbe
+      const c = action.color;
+      if ((s && s.phase !== 'over') || !Number.isInteger(c) || !COLORS[c] || !room.players[seat]) return;
+      if (room.players.some((p, i) => p && i !== seat && (p.color ?? i) === c)) return;
+      room.players[seat].color = c;
     } else if (!s) return;
     else if (action.type === 'skip' && seat === 0 && s.turn !== 0 && !online(s.turn)) Logic.nextTurn(s);
     else if (s.turn !== seat) return;
@@ -84,6 +102,13 @@
       }
     }
     else if (action.type === 'pass') Logic.pass(s);
+    else if (action.type === 'card') {
+      const victim = action.card === 'hunter' && s.pieces[action.player];
+      const field = victim ? Logic.field(action.player, victim[action.piece], s.arms * 10) : 0;
+      if (Logic.playCard(s, action.card, action) && action.card === 'hunter') {
+        s.fx = { seq: (s.fx ? s.fx.seq : 0) + 1, field, r: Math.random() };
+      }
+    }
     broadcast();
   }
 
@@ -100,6 +125,8 @@
     if (free > 0) {
       s.seats = [...s.seats, free].sort((a, b) => a - b);
       s.pieces[free] = [-1, -1, -1, -1];
+      s.cards[free] = Logic.newCards();
+      s.walked[free] = 0;
       s.log = `${name} ist eingestiegen.`;
     }
     return free;
@@ -112,7 +139,10 @@
       if (seat < 0) seat = findSeat(name);
       if (seat < 1) return net.send(msg.from, { type: 'full' });
       const changed = !room.players[seat] || !online(seat);
-      room.players[seat] = { name, token: msg.from };
+      // gewählte Farbe behalten; Neue bekommen die ihres Platzes oder die nächste freie
+      const used = room.players.map((p, i) => (p && i !== seat ? p.color ?? i : null));
+      const color = room.players[seat] ? room.players[seat].color : [seat, ...COLORS.keys()].find((c) => !used.includes(c));
+      room.players[seat] = { name, token: msg.from, color };
       seen.set(seat, Date.now());
       if (changed) broadcast();
       else net.send(msg.from, { type: 'view', view: publicView(), seat });
@@ -145,9 +175,11 @@
     isHost = true;
     mySeat = 0;
     code = saved ? saved.code : Array.from({ length: 5 }, () => 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[Math.floor(Math.random() * 31)]).join('');
-    room = saved ? { players: saved.players, state: saved.state, rejoin: saved.rejoin !== false } : { players: [{ name: myName(), token }, ...Array(7).fill(null)], state: null, rejoin: true };
+    room = saved ? { players: saved.players, state: saved.state, rejoin: saved.rejoin !== false, useCards: saved.useCards !== false, short: !!saved.short } : { players: [{ name: myName(), token }, ...Array(7).fill(null)], state: null, rejoin: true };
     $('rejoin').checked = room.rejoin;
     $('rejoinRow').hidden = false;
+    $('useCards').checked = room.useCards !== false;
+    $('short').checked = !!room.short;
     room.players.forEach((p, seat) => { if (p) seen.set(seat, Date.now()); });
     showError('Verbinde …');
     let first = true;
@@ -173,7 +205,7 @@
     $('room').hidden = false;
     $('invite').hidden = true;
     $('cheat').hidden = false;
-    act(0, { type: 'start' });
+    broadcast();
   }
 
   // ---------- Mitspieler ----------
@@ -218,7 +250,7 @@
     window.addEventListener('pagehide', () => net.send('host', { type: 'bye', from: token }));
   }
 
-  const send = (action) => (isHost ? act(local ? room.state.turn : 0, action) : net.send('host', { ...action, from: token }));
+  const send = (action) => (isHost ? act(local && room.state && room.state.phase !== 'over' ? room.state.turn : 0, action) : net.send('host', { ...action, from: token }));
 
   // ---------- Anzeige ----------
   function enterRoom() {
@@ -267,13 +299,13 @@
   }
 
   // ---------- Pop-up in der Brettmitte ----------
-  let popped = '', announced = 0;
+  let popped = '', announced = 0, seenCard = null;
   function popUp(state, mine) {
-    if (!state) { popped = ''; announced = 0; return; }
+    if (!state) { popped = ''; announced = 0; seenCard = null; return; }
     if (rolling) return;
     const name = view.players[state.turn].name;
     let text = '';
-    if (state.phase === 'over') text = `🏆 ${view.players[state.winner].name} gewinnt!`;
+    if (state.phase === 'over') text = winText(view.players, state);
     else if (mine && state.phase === 'move') text = view.canPass ? 'Zurückschlagen?' : 'Zieh!';
     else if (mine) text = state.die === 6 || state.tries > 0 ? 'Nochmal!' : local ? `${name} ist dran!` : 'Du bist dran!';
     if (state.phase !== 'over' && state.ranking.length > announced) {
@@ -282,8 +314,10 @@
       setTimeout(render, 1400); // danach erscheint, wer jetzt dran ist
     }
     announced = state.ranking.length;
+    if (seenCard !== null && state.cardSeq > seenCard) text = state.cardName + '!';
+    seenCard = state.cardSeq;
     // nur bei einer neuen Situation, nicht bei jedem Neuzeichnen
-    const key = [state.turn, state.phase, state.rolls, text].join('|');
+    const key = [state.turn, state.phase, state.rolls, state.cardSeq, text].join('|');
     if (key === popped) return;
     popped = key;
     const pop = $('pop');
@@ -308,7 +342,7 @@
       const from = before[player][piece];
       const steps = [];
       if (from === -1 && to === 0) steps.push(0);
-      else if (from >= 0 && to >= 0 && from !== to && Math.abs(to - from) <= 6) {
+      else if (from >= 0 && to >= 0 && from !== to && Math.abs(to - from) <= state.walk) {
         for (let p = from; p !== to;) steps.push((p += Math.sign(to - from)));
       }
       const node = document.querySelector(`.piece[data-key="${player}-${piece}"]`);
@@ -358,7 +392,7 @@
     if (!m) return;
     const target = cells.get(spot(mySeat, m.to, m.piece).join());
     const ghost = el('span', 'piece ghost', target);
-    ghost.style.setProperty('--color', COLORS[mySeat]);
+    ghost.style.setProperty('--color', palette(view.players)[mySeat]);
     // Knopf schwebt direkt an der vorgemerkten Figur, am oberen Rand darunter
     const lock = el('button', 'lock' + (parseFloat(target.style.top) < 14 ? ' below' : ''), $('board'));
     lock.textContent = 'Lock in ✔';
@@ -488,16 +522,68 @@
     };
   }
 
+  // ---------- Joker-Karten ----------
+  let aiming = null; // 'hunter' | 'swap', solange ein Ziel gewählt wird
+  const CARDS = [
+    ['hunter', '🎯 Hunter Eyes', 'Schick eine Figur deiner Wahl zurück ins Haus'],
+    ['rush', '💨 husshusshuss', 'Dein nächster Wurf zählt doppelt'],
+    ['swap', '🔀 Opf Taktik', 'Tausch eine Figur mit einer zufälligen gegnerischen, höchstens 10 Felder entfernt'],
+  ];
+  function showCards(state, mine) {
+    const box = $('cards');
+    box.replaceChildren();
+    box.hidden = !state || !state.useCards || state.phase === 'over' || !state.cards[mySeat];
+    if (!mine || rolling || (state && state.phase !== 'roll')) aiming = null;
+    if (box.hidden) return;
+    CARDS.forEach(([id, label, help]) => {
+      const armed = (id === 'rush' && state.boost && mine) || aiming === id;
+      const b = el('button', 'card' + (armed ? ' armed' : ''), box);
+      b.textContent = aiming === id ? 'Abbrechen' : label;
+      b.title = help;
+      b.disabled = !(mine && !rolling && Logic.canCard(state, id));
+      if (!state.cards[mySeat][id] && !armed) b.classList.add('used');
+      b.onclick = () => {
+        if (id === 'rush') return send({ type: 'card', card: id });
+        aiming = aiming === id ? null : id;
+        render();
+      };
+    });
+    if (!state.short) el('small', '', box).textContent = `Neue Karten in ${Logic.REFILL - state.walked[mySeat]} Feldern`;
+    if (!aiming) return;
+    // wählbare Figuren markieren
+    document.querySelectorAll('.piece[data-key]').forEach((node) => {
+      const [player, piece] = node.dataset.key.split('-').map(Number);
+      const pos = state.pieces[player][piece];
+      const fits = aiming === 'hunter' ? player !== state.turn && !state.ranking.includes(player) : player === state.turn;
+      if (!fits || pos < 0 || pos >= state.arms * 10) return;
+      if (aiming === 'swap' && !Logic.partners(state, piece).length) return;
+      node.classList.add('aim');
+      node.disabled = false;
+      node.onclick = () => {
+        const card = aiming;
+        aiming = null;
+        send({ type: 'card', card, player, piece });
+      };
+    });
+  }
+
+  // Platz ab 0, -1 = noch nicht fertig; in der Kurzrunde können sich mehrere einen Platz teilen
+  const placeOf = (state, seat) => (state.places ? state.places[seat] ?? -1 : state.ranking.indexOf(seat));
+  const winText = (players, state) => {
+    const names = (state.winners || [state.winner]).map((seat) => players[seat].name);
+    return `🏆 ${names.join(' und ')} ${names.length > 1 ? 'gewinnen' : 'gewinnt'}!`;
+  };
+
   function statusText(state, mine) {
     const { players, moves, canPass } = view;
     if (!state) return ['', players.filter(Boolean).length < 2 ? 'Warte auf Mitspieler …' : isHost ? 'Bereit!' : 'Warte, bis der Host startet …'];
     if (rolling) return ['', 'Der Würfel rollt …'];
-    if (state.phase === 'over') return [`🏆 ${players[state.winner].name} gewinnt!`, state.ranking.map((seat, i) => `${i + 1}. ${players[seat].name}`).join('  ·  ')];
+    if (state.phase === 'over') return [winText(players, state), state.ranking.map((seat) => `${placeOf(state, seat) + 1}. ${players[seat].name}`).join('  ·  ')];
     if (!mine) return [`${players[state.turn].name} ist dran`, 'Warte auf den Zug.'];
     const headline = local ? `Du bist dran, ${players[state.turn].name}!` : 'Du bist dran!';
     if (state.phase === 'roll') return [headline, state.die === 6 && state.tries === 0 && seenRolls ? 'Würfle nochmal!' : 'Klick auf den Würfel.'];
     const own = state.pieces[state.turn];
-    let task = `Zieh eine Figur ${state.die} Felder weiter.`;
+    let task = `Zieh eine Figur ${Logic.distance(state, state.die)} Felder weiter.`;
     if (canPass) task = 'Du kannst rückwärts schlagen oder aussetzen.';
     else if (moves.every((m) => own[m.piece] === -1)) task = 'Zieh eine Figur aus dem Haus.';
     else if (own.includes(-1) && moves.every((m) => own[m.piece] === 0)) task = 'Mach dein Startfeld frei.';
@@ -513,9 +599,9 @@
       const x = (yard[0][0] + yard[3][0]) / 2, y = (yard[0][1] + yard[3][1]) / 2;
       const above = y < 50.5;
       const tag = el('div', 'tag' + (state && state.turn === seat && state.phase !== 'over' ? ' turn' : '') + (p.online ? '' : ' off'), $('board'));
-      const place = state ? state.ranking.indexOf(seat) : -1;
+      const place = state ? placeOf(state, seat) : -1;
       tag.textContent = (place < 0 ? '' : (['🥇 ', '🥈 ', '🥉 '][place] || place + 1 + '. ')) + p.name + (seat === mySeat && !local ? ' (du)' : '') + (p.online ? '' : ' – offline');
-      tag.style.setProperty('--color', COLORS[seat]);
+      tag.style.setProperty('--color', palette(players)[seat]);
       tag.style.left = x + '%';
       tag.style.top = y + (above ? -1 : 1) * geo.cell * 1.5 + '%';
       // mittig über dem Haus, aber am Rand nicht abschneiden
@@ -523,6 +609,35 @@
       tag.style.left = Math.min(99.5 - half, Math.max(half + .5, x)) + '%';
       tag.style.translate = '-50% -50%';
     });
+  }
+
+  function showColors(players, state) {
+    const box = $('colors');
+    box.hidden = !players[mySeat] || !!(state && state.phase !== 'over');
+    const home = $(state ? 'below' : 'setup');
+    if (box.parentNode !== home) home.prepend(box);
+    if (box.hidden) return;
+    box.replaceChildren('Deine Farbe:');
+    COLORS.forEach((hex, c) => {
+      const b = el('button', 'swatch' + (players[mySeat].color === c ? ' chosen' : ''), box);
+      b.style.background = hex;
+      b.title = NAMES[c];
+      b.setAttribute('aria-label', 'Farbe ' + NAMES[c]);
+      b.disabled = players.some((p, i) => p && i !== mySeat && p.color === c);
+      b.onclick = () => send({ type: 'color', color: c });
+    });
+  }
+
+  function showInfo() {
+    const { state } = view;
+    let text = '';
+    if (!state) text = (view.short ? 'Kurzrunde · ' : '') + (view.useCards ? 'Mit Joker-Karten' : 'Ohne Joker-Karten');
+    else if (!rolling) text = state.log;
+    if (state && state.short && state.phase !== 'over') {
+      const left = Math.max(0, Math.ceil((state.deadline - Date.now()) / 1000));
+      text = `⏱ ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}  ${text}`;
+    }
+    $('info').textContent = text;
   }
 
   function render() {
@@ -542,7 +657,10 @@
     $('headline').textContent = headline;
     $('headline').className = mine && !rolling ? 'mine' : '';
     $('task').textContent = task;
-    $('info').textContent = state && !rolling ? state.log : '';
+    showInfo();
+    const options = $('options'), place = $(state ? 'below' : 'setup');
+    options.hidden = !isHost || !!(state && state.phase !== 'over');
+    if (options.parentNode !== place) place.prepend(options);
 
     const board = $('board');
     board.replaceChildren();
@@ -555,15 +673,16 @@
       if (color) c.style.background = color;
       cells.set(x + ',' + y, c);
     };
-    geo.path.forEach((xy, i) => cell(xy, i % 10 === 0 ? COLORS[i / 10] + '88' : ''));
-    geo.goals.forEach((goal, p) => [...goal, ...geo.yards[p]].forEach((xy) => cell(xy, COLORS[p] + '44')));
+    const colors = palette(players);
+    geo.path.forEach((xy, i) => cell(xy, i % 10 === 0 ? colors[i / 10] + '88' : ''));
+    geo.goals.forEach((goal, p) => [...goal, ...geo.yards[p]].forEach((xy) => cell(xy, colors[p] + '44')));
     $('table').classList.toggle('big', geo.path.length > 40);
 
     const canMove = mine && !rolling && state.phase === 'move';
     if (state) {
       state.seats.forEach((player) => state.pieces[player].forEach((pos, piece) => {
         const b = el('button', 'piece', cells.get(spot(player, pos, piece).join()));
-        b.style.setProperty('--color', COLORS[player]);
+        b.style.setProperty('--color', colors[player]);
         b.disabled = true;
         b.dataset.key = player + '-' + piece;
         b.setAttribute('aria-label', `Figur ${piece + 1} von ${nameOf(player)}`);
@@ -574,6 +693,8 @@
     // nur eine Figur möglich: gleich auswählen
     if (canMove && selected === null && new Set(moves.map((m) => m.piece)).size === 1) selected = moves[0].piece;
     showTargets();
+    showCards(state, mine);
+    if (aiming) $('task').textContent = aiming === 'hunter' ? 'Tippe eine gegnerische Figur an.' : 'Tippe deine Figur an, die tauschen soll.';
     nameTags(players, state);
     popUp(state, mine);
 
@@ -584,6 +705,7 @@
     // im laufenden Spiel darf die Auswahl das Brett nicht verdecken
     const home = $(state ? 'below' : 'setup');
     if ($('media').parentNode !== home) home.prepend($('media'));
+    showColors(players, state);
     const canRoll = mine && !rolling && state.phase === 'roll';
     $('die').disabled = !canRoll;
     $('die').className = canRoll ? 'ready' : rolling ? 'spinning' : '';
@@ -614,7 +736,20 @@
   $('name').value = localStorage.playerName || '';
   $('create').onclick = () => { if (!net) host(); };
   $('join').onclick = () => join(linked);
-  $('rejoin').onchange = () => { room.rejoin = $('rejoin').checked; if (room.state) broadcast(); else sessionStorage.room = JSON.stringify({ code, players: room.players, state: null, rejoin: room.rejoin }); };
+  $('rejoin').onchange = () => { room.rejoin = $('rejoin').checked; if (room.state) broadcast(); else sessionStorage.room = JSON.stringify({ code, players: room.players, state: null, rejoin: room.rejoin, useCards: room.useCards, short: room.short }); };
+  $('short').onchange = () => { room.short = $('short').checked; broadcast(); };
+  // Uhr der Kurzrunde: anzeigen, und beim Host nach Ablauf beenden
+  setInterval(() => {
+    const s = view && view.state;
+    if (!s || !s.short || s.phase === 'over') return;
+    if (isHost && Date.now() >= room.state.deadline) {
+      Logic.finish(room.state);
+      room.state.log = 'Die Zeit ist um!';
+      broadcast();
+    } else showInfo();
+  }, 1000);
+  // gilt ab der nächsten Runde
+  $('useCards').onchange = () => { room.useCards = $('useCards').checked; broadcast(); };
   $('start').onclick = $('again').onclick = () => send({ type: 'start' });
   $('die').onclick = () => send({ type: 'roll' });
   if (['localhost', '127.0.0.1'].includes(location.hostname)) {

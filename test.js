@@ -111,3 +111,88 @@ for (let g = 0; g < 200; g++) {
   assert.strictEqual(new Set(t.ranking).size, 4);
 }
 console.log('Alle Regeltests bestanden.');
+
+// ---------- Joker-Karten ----------
+{
+  const assert = require('assert');
+  const L = require('./logic.js');
+  const fresh = () => L.newGame([0, 1]);
+  // Hunter Eyes: nur gegnerische Figuren auf dem Laufweg, nur einmal
+  let s = fresh();
+  assert(!L.canCard(s, 'hunter'));
+  s.pieces[1] = [5, 41, -1, -1];
+  assert(!L.playCard(s, 'hunter', { player: 1, piece: 1 }), 'Figur im Ziel ist sicher');
+  assert(L.playCard(s, 'hunter', { player: 1, piece: 0 }));
+  assert.strictEqual(s.pieces[1][0], -1);
+  s.pieces[1][0] = 5;
+  assert(!L.playCard(s, 'hunter', { player: 1, piece: 0 }), 'Karte ist verbraucht');
+  // husshusshuss: doppelt so weit
+  s = fresh(); s.pieces[0] = [2, -1, -1, -1];
+  assert(L.playCard(s, 'rush', {}));
+  L.roll(s, 4);
+  assert(L.move(s, 0, false));
+  assert.strictEqual(s.pieces[0][0], 10);
+  assert(!s.cards[0].rush && !s.boost);
+  // geht doppelt nicht: normale Zahl, Karte bleibt
+  s = fresh(); s.pieces[0] = [36, 43, 42, 41];
+  L.playCard(s, 'rush', {});
+  L.roll(s, 4);
+  assert(s.cards[0].rush && !s.boost && s.phase === 'move');
+  // Rausziehen verbraucht die Karte nicht
+  s = fresh(); s.pieces[0] = [20, -1, -1, -1];
+  L.playCard(s, 'rush', {});
+  L.roll(s, 6);
+  assert(L.move(s, 1, false));
+  assert(s.cards[0].rush && !s.boost);
+  // Opf Taktik: Felder werden getauscht
+  s = fresh(); s.pieces[0] = [3, -1, -1, -1]; s.pieces[1] = [1, -1, -1, -1];
+  const before = [L.field(0, 3, 40), L.field(1, 1, 40)];
+  assert(L.playCard(s, 'swap', { piece: 0 }, 0));
+  assert.deepStrictEqual([L.field(0, s.pieces[0][0], 40), L.field(1, s.pieces[1][0], 40)], [before[1], before[0]]);
+  assert(!s.cards[0].swap && s.phase === 'roll');
+  console.log('Kartentests bestanden.');
+}
+
+{
+  const assert = require('assert');
+  const L = require('./logic.js');
+  // Opf Taktik nur im Umkreis von 10 Feldern
+  let s = L.newGame([0, 1]); s.pieces[0] = [3, -1, -1, -1]; s.pieces[1] = [20, -1, -1, -1]; // Feld 30, Abstand 13
+  assert(!L.canCard(s, 'swap'));
+  s.pieces[1] = [25, -1, -1, -1]; // Feld 35, Abstand 8 über den Rand
+  assert(L.canCard(s, 'swap'));
+  // nach 50 Feldern sind die Karten wieder da
+  s = L.newGame([0, 1]); s.pieces[0] = [10, -1, -1, -1]; s.walked[0] = 47; s.cards[0].hunter = false;
+  L.roll(s, 4); L.move(s, 0, false);
+  assert(s.cards[0].hunter && s.walked[0] === 1);
+  // ohne Karten geht keine
+  s = L.newGame([0, 1]); s.useCards = false; s.pieces[0] = [3, -1, -1, -1];
+  assert(!L.canCard(s, 'rush'));
+  console.log('Reset- und Schalter-Tests bestanden.');
+}
+
+{
+  const assert = require('assert');
+  const L = require('./logic.js');
+  // Kurzrunde: erste Figur im Ziel gewinnt sofort
+  let s = L.newGame([0, 1, 2]);
+  L.startShort(s, 0);
+  assert(s.pieces[2][0] === 0 && s.deadline === 900000);
+  s.pieces[0][0] = 38; s.pieces[2][0] = 20;
+  L.roll(s, 3); assert(L.move(s, 0, false));
+  assert(s.phase === 'over' && s.winner === 0);
+  assert.deepStrictEqual(s.ranking, [0, 2, 1]);
+  console.log('Kurzrunden-Test bestanden.');
+}
+
+{
+  const assert = require('assert');
+  const L = require('./logic.js');
+  // Gleichstand nach Ablauf der Zeit: beide gewinnen
+  const s = L.newGame([0, 1, 2]);
+  s.pieces[0] = [9, -1, -1, -1]; s.pieces[1] = [4, 4, -1, -1]; s.pieces[2] = [2, -1, -1, -1];
+  L.finish(s);
+  assert.deepStrictEqual(s.winners, [0, 1]);
+  assert.deepStrictEqual([s.places[0], s.places[1], s.places[2]], [0, 0, 2]);
+  console.log('Gleichstand-Test bestanden.');
+}

@@ -49,6 +49,15 @@ html { scrollbar-gutter: stable; }
 #pop { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; pointer-events: none; z-index: 10; opacity: 0; color: #ffd12e; font-size: clamp(2rem, 8vw, 3.6rem); font-weight: 900; -webkit-text-stroke: 8px #1f2933; paint-order: stroke fill; }
 #pop.show { animation: pop 1.3s ease-out; }
 @keyframes pop { 0% { opacity: 0; transform: scale(.3); } 18% { opacity: 1; transform: scale(1.15); } 28%, 75% { opacity: 1; transform: scale(1); } 100% { opacity: 0; transform: scale(1.05); } }
+#dieText { min-height: 1.3em; }
+#cards { display: grid; gap: 8px; }
+.card { padding: 8px 4px; font-size: .8rem; line-height: 1.2; background: #fffaf0; border: 2px solid #f0b429; }
+#cards small { font-size: .7rem; opacity: .7; }
+#options { display: grid; gap: 4px; padding: 8px 12px; border-radius: 12px; background: #1f2933f2; }
+.card.armed { background: #ffd12e; box-shadow: 0 0 10px #ffd12e; }
+.card.used { text-decoration: line-through; opacity: .2; }
+.piece.aim { box-shadow: 0 0 0 3px #d00; animation: pulse .6s infinite alternate; cursor: crosshair; z-index: 2; }
+@media (max-width: 520px) { #table #dice { width: 100%; } #cards { grid-template-columns: repeat(3, 1fr); } }
 #dice { width: 110px; text-align: center; perspective: 500px; }
 #die { width: 76px; height: 76px; padding: 0; background: none; opacity: 1; perspective: 500px; }
 #die.ready { filter: drop-shadow(0 0 10px #ffd12e); }
@@ -97,4 +106,9 @@ main { padding-bottom: 76px; }
 #mediaStatus { margin: 4px 0; font-size: .9rem; opacity: .8; }
 .hint { opacity: .7; font-size: .9rem; }
 #error { color: #ff9b9b; }
-#setup button:disabled { opacity: 1; background: #9aa5b1; }
+#setup #start:disabled { opacity: 1; background: #9aa5b1; }
+#colors { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; align-items: center; max-width: 320px; margin: 0 auto; padding: 10px 12px; border-radius: 12px; background: #1f2933f2; }
+#colors .swatch { width: 30px; height: 30px; padding: 0; border-radius: 50%; border: 2px solid #fff6; }
+#colors .swatch.chosen { box-shadow: 0 0 0 3px #fff; }
+#colors .swatch:disabled { opacity: .2; }
+.tag { outline: 1px solid #fff9; outline-offset: 0; }
