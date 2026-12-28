@@ -8,9 +8,10 @@ h1 { margin: 4px 0 12px; }
 input, button { font: inherit; padding: 10px 14px; border-radius: 8px; border: 0; }
 button { background: #f0b429; color: #1f2933; font-weight: 600; cursor: pointer; }
 button:disabled { opacity: .4; cursor: default; }
-#players { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
-#players li { padding: 4px 10px; border-radius: 99px; border: 3px solid; }
-#players li.turn { background: #f5f7fa; color: #1f2933; }
+#rejoinRow { display: block; margin: 8px 0; }
+.tag { position: absolute; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 2px 8px; border-radius: 99px; background: #1f2933; color: #f5f7fa; border: 3px solid var(--color); font-size: clamp(.7rem, 2.6vw, .95rem); font-weight: 700; pointer-events: none; z-index: 4; }
+.tag.turn { background: #ffd12e; color: #1f2933; box-shadow: 0 0 0 2px #1f2933; }
+.tag.off { opacity: .55; }
 #board { position: relative; aspect-ratio: 1; background: #f3e3c3; border-radius: 14px; }
 .cell { position: absolute; translate: -50% -50%; border-radius: 50%; border: 2px solid #7b6a4a; background: #fffaf0; }
 .piece { position: absolute; inset: 0; border: 0; border-radius: 50%; padding: 0; background: none; opacity: 1 !important; }
@@ -73,7 +74,9 @@ button:disabled { opacity: .4; cursor: default; }
 @keyframes scatter { to { transform: translate(var(--dx), var(--dy)) rotate(400deg); opacity: 0; } }
 @keyframes fly { from { left: -20%; top: 100%; } to { left: 110%; top: -20%; } }
 #audio { position: fixed; right: 14px; bottom: 14px; display: flex; gap: 8px; align-items: center; z-index: 30; }
-#volume { width: 100px; padding: 0; accent-color: #f0b429; }
+#sliders { display: grid; gap: 4px; padding: 6px 10px; border-radius: 12px; background: #1f2933e6; }
+#sliders label { display: flex; gap: 6px; align-items: center; }
+#sliders input { width: 100px; padding: 0; accent-color: #f0b429; }
 select { font: inherit; padding: 8px; border-radius: 8px; }
 #table.big #stage { max-width: max(320px, calc(100vh - 160px)); }
 #allSound, #speaker { width: 52px; height: 52px; padding: 0; border-radius: 50%; font-size: 1.5rem; z-index: 30; box-shadow: 0 2px 10px #0008; }

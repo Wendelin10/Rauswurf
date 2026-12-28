@@ -21,7 +21,7 @@
       const [x, y] = at(angle + half, arms === 4 ? 4.5 * Math.SQRT2 : Math.max(b + 3, 2.75 / Math.sin(half)), 0);
       yards.push([[-.5, -.5], [.5, -.5], [-.5, .5], [.5, .5]].map(([dx, dy]) => [x + dx, y + dy]));
     }
-    const size = 2 * Math.max(...[...path, ...yards.flat()].flat().map(Math.abs)) + 1.3;
+    const size = 2 * Math.max(...[...path, ...yards.flat()].flat().map(Math.abs)) + 2.8; // Rand für die Namen
     const percent = ([x, y]) => [50 + (x / size) * 100, 50 + (y / size) * 100];
     return { path: path.map(percent), goals: goals.map((g) => g.map(percent)), yards: yards.map((h) => h.map(percent)), cell: 92 / size };
   }
@@ -58,7 +58,7 @@
 
   function broadcast() {
     if (local) mySeat = room.state.turn;
-    else sessionStorage.room = JSON.stringify({ code, players: room.players, state: room.state });
+    else sessionStorage.room = JSON.stringify({ code, players: room.players, state: room.state, rejoin: room.rejoin });
     const v = publicView();
     room.players.forEach((p, seat) => { if (p && seat && !local) net.send(p.token, { type: 'view', view: v, seat }); });
     view = v;
@@ -87,13 +87,32 @@
     broadcast();
   }
 
+  // Platz für jemand Neuen: zwischen den Runden jeder freie, während der Runde nur wenn der Host es erlaubt
+  function findSeat(name) {
+    const s = room.state;
+    if (!s || s.phase === 'over') return room.players.indexOf(null);
+    if (!room.rejoin) return -1;
+    // Rückkehr: wer unter gleichem Namen wiederkommt, bekommt den verlassenen Platz samt Figuren
+    const old = room.players.findIndex((p, i) => i && p && p.name === name && !online(i));
+    if (old > 0) return old;
+    // Neueinstieg: nur auf einen freien Arm des laufenden Bretts
+    const free = room.players.findIndex((p, i) => !p && i < s.arms);
+    if (free > 0) {
+      s.seats = [...s.seats, free].sort((a, b) => a - b);
+      s.pieces[free] = [-1, -1, -1, -1];
+      s.log = `${name} ist eingestiegen.`;
+    }
+    return free;
+  }
+
   function fromGuest(msg) {
     let seat = room.players.findIndex((p) => p && p.token === msg.from);
     if (msg.type === 'join') {
-      if (seat < 0 && !room.state) seat = room.players.indexOf(null);
+      const name = String(msg.name).slice(0, 16);
+      if (seat < 0) seat = findSeat(name);
       if (seat < 1) return net.send(msg.from, { type: 'full' });
       const changed = !room.players[seat] || !online(seat);
-      room.players[seat] = { name: String(msg.name).slice(0, 16), token: msg.from };
+      room.players[seat] = { name, token: msg.from };
       seen.set(seat, Date.now());
       if (changed) broadcast();
       else net.send(msg.from, { type: 'view', view: publicView(), seat });
@@ -126,7 +145,9 @@
     isHost = true;
     mySeat = 0;
     code = saved ? saved.code : Array.from({ length: 5 }, () => 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[Math.floor(Math.random() * 31)]).join('');
-    room = saved ? { players: saved.players, state: saved.state } : { players: [{ name: myName(), token }, ...Array(7).fill(null)], state: null };
+    room = saved ? { players: saved.players, state: saved.state, rejoin: saved.rejoin !== false } : { players: [{ name: myName(), token }, ...Array(7).fill(null)], state: null, rejoin: true };
+    $('rejoin').checked = room.rejoin;
+    $('rejoinRow').hidden = false;
     room.players.forEach((p, seat) => { if (p) seen.set(seat, Date.now()); });
     showError('Verbinde …');
     let first = true;
@@ -145,7 +166,9 @@
     net = {};
     mySeat = 0;
     const count = Number($('localCount').value);
-    room = { players: NAMES.map((name, i) => (i < count ? { name } : null)), state: null };
+    // Beispielnamen, damit man sieht, wie es mit Mitspielern aussieht
+    const sample = [$('name').value.trim() || 'Du', 'Ben', 'Cara', 'David', 'Emma', 'Finn', 'Greta', 'Hugo'];
+    room = { players: sample.map((name, i) => (i < count ? { name } : null)), state: null };
     $('lobby').hidden = true;
     $('room').hidden = false;
     $('invite').hidden = true;
@@ -169,7 +192,7 @@
         lastView = Date.now();
         return Media.receive(msg);
       }
-      if (msg.type === 'full') return showError('Der Raum ist voll oder das Spiel läuft schon.');
+      if (msg.type === 'full') return showError('Kein Platz frei. Läuft die Runde schon: Nimm denselben Namen wie vorher, oder der Host muss das Beitreten erlauben.');
       lastView = Date.now();
       mySeat = msg.seat;
       sessionStorage.joined = code;
@@ -482,6 +505,26 @@
     return [headline, task];
   }
 
+  // Namensschild an jedem Haus: oben darüber, unten darunter
+  function nameTags(players, state) {
+    players.forEach((p, seat) => {
+      const yard = geo.yards[seat];
+      if (!p || !yard) return;
+      const x = (yard[0][0] + yard[3][0]) / 2, y = (yard[0][1] + yard[3][1]) / 2;
+      const above = y < 50.5;
+      const tag = el('div', 'tag' + (state && state.turn === seat && state.phase !== 'over' ? ' turn' : '') + (p.online ? '' : ' off'), $('board'));
+      const place = state ? state.ranking.indexOf(seat) : -1;
+      tag.textContent = (place < 0 ? '' : (['🥇 ', '🥈 ', '🥉 '][place] || place + 1 + '. ')) + p.name + (seat === mySeat && !local ? ' (du)' : '') + (p.online ? '' : ' – offline');
+      tag.style.setProperty('--color', COLORS[seat]);
+      tag.style.left = x + '%';
+      tag.style.top = y + (above ? -1 : 1) * geo.cell * 1.5 + '%';
+      // mittig über dem Haus, aber am Rand nicht abschneiden
+      const half = (tag.offsetWidth / 2 / ($('board').offsetWidth || 1)) * 100;
+      tag.style.left = Math.min(99.5 - half, Math.max(half + .5, x)) + '%';
+      tag.style.translate = '-50% -50%';
+    });
+  }
+
   function render() {
     if (dragging) return;
     const { players, state, moves, canPass } = view;
@@ -491,15 +534,6 @@
     animateDie(state);
     const mine = !!state && state.turn === mySeat && state.phase !== 'over';
     const nameOf = (seat) => players[seat].name;
-
-    $('players').replaceChildren();
-    players.forEach((p, seat) => {
-      if (!p) return;
-      const li = el('li', state && state.turn === seat ? 'turn' : '', $('players'));
-      li.style.borderColor = COLORS[seat];
-      const place = state ? state.ranking.indexOf(seat) : -1;
-      li.textContent = (place < 0 ? '' : (['🥇 ', '🥈 ', '🥉 '][place] || place + 1 + '. ')) + p.name + (seat === mySeat && !local ? ' (du)' : '') + (p.online ? '' : ' – offline');
-    });
 
     const count = players.filter(Boolean).length;
     $('start').hidden = !isHost || !!state;
@@ -540,6 +574,7 @@
     // nur eine Figur möglich: gleich auswählen
     if (canMove && selected === null && new Set(moves.map((m) => m.piece)).size === 1) selected = moves[0].piece;
     showTargets();
+    nameTags(players, state);
     popUp(state, mine);
 
     $('dice').hidden = !state;
@@ -576,6 +611,7 @@
   $('name').value = localStorage.playerName || '';
   $('create').onclick = () => { if (!net) host(); };
   $('join').onclick = () => join(linked);
+  $('rejoin').onchange = () => { room.rejoin = $('rejoin').checked; if (room.state) broadcast(); else sessionStorage.room = JSON.stringify({ code, players: room.players, state: null, rejoin: room.rejoin }); };
   $('start').onclick = $('again').onclick = () => send({ type: 'start' });
   $('die').onclick = () => send({ type: 'roll' });
   if (['localhost', '127.0.0.1'].includes(location.hostname)) {

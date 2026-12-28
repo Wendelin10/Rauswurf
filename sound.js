@@ -1,9 +1,10 @@
 // Alle Standardtöne werden im Browser erzeugt. Eigene Dateien kommen über media.js dazu.
 (function () {
-  let ctx, synth = null, timer = null, step = 0, next = 0;
+  let ctx, sfx = null, synth = null, timer = null, step = 0, next = 0;
   let wanted = localStorage.music !== 'off';
   let muted = localStorage.muted === 'on'; // alle Töne aus
   let volume = Number(localStorage.volume || 30) / 100;
+  let fxVolume = Number(localStorage.fxVolume || 50) / 100; // Würfel, Hüpfer, Gong
   let track = null;                        // eigene Musik
   let bell = null, bellStart = 0;          // eigener Gong
 
@@ -12,6 +13,11 @@
   // Browser erlauben Ton erst nach einem Klick oder Tastendruck
   function unlock() {
     ctx = ctx || new (window.AudioContext || window.webkitAudioContext)();
+    if (!sfx) {
+      sfx = ctx.createGain(); // gemeinsamer Regler für alle Effekte
+      sfx.gain.value = fxVolume;
+      sfx.connect(ctx.destination);
+    }
     if (ctx.state === 'suspended') ctx.resume();
     update();
   }
@@ -96,10 +102,11 @@
   function gong() {
     if (muted) return;
     if (bell) {
+      bell.volume = fxVolume;
       bell.currentTime = bellStart;
       bell.play().catch(() => {});
     } else if (ready()) {
-      [[98, .35], [147, .2], [233, .14], [311, .08]].forEach(([freq, level]) => tone(ctx.destination, freq, ctx.currentTime, 2, level, 'sine'));
+      [[98, .35], [147, .2], [233, .14], [311, .08]].forEach(([freq, level]) => tone(sfx, freq, ctx.currentTime, 2, level, 'sine'));
     }
   }
 
@@ -117,7 +124,7 @@
       filter.type = 'bandpass';
       filter.frequency.value = 1400 + Math.random() * 1400;
       gain.gain.value = i === 6 ? 1.1 : .7;
-      noise.connect(filter).connect(gain).connect(ctx.destination);
+      noise.connect(filter).connect(gain).connect(sfx);
       noise.start(at);
     });
   }
@@ -125,7 +132,7 @@
   // leiser Tipper bei jedem Hüpfer
   function tap() {
     if (!ready()) return;
-    tone(ctx.destination, 420, ctx.currentTime, .1, .18, 'sine');
+    tone(sfx, 420, ctx.currentTime, .1, .18, 'sine');
   }
 
   const all = document.getElementById('allSound');
@@ -159,6 +166,15 @@
     if (track) track.volume = volume;
     if (synth) synth.gain.value = volume;
   };
+  const fxSlider = document.getElementById('fxVolume');
+  fxSlider.value = fxVolume * 100;
+  fxSlider.oninput = () => {
+    fxVolume = fxSlider.value / 100;
+    localStorage.fxVolume = fxSlider.value;
+    if (sfx) sfx.gain.value = fxVolume;
+    if (bell) bell.volume = fxVolume;
+  };
+  fxSlider.onchange = dice; // Hörprobe beim Loslassen
   const own = (e) => e.target === button || e.target === all;
   document.addEventListener('pointerdown', (e) => { if (!own(e)) unlock(); });
   document.addEventListener('keydown', (e) => { if (!own(e)) unlock(); });

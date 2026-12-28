@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Rauswurf</title>
-  <link rel="stylesheet" href="style.css?v=4">
+  <link rel="stylesheet" href="style.css?v=8">
 </head>
 <body>
   <main>
@@ -27,7 +27,7 @@
         <span>Schick deinen Freunden den Link:</span>
         <button id="copy">Einladungslink kopieren</button>
       </div>
-      <ul id="players"></ul>
+      <label id="rejoinRow" hidden><input type="checkbox" id="rejoin"> Beitreten während der Runde erlauben</label>
       <div id="media" hidden>
         <span>Eigene Memes &amp; Musik (nur für diese Runde):</span>
         <label class="pick">Ordner wählen<input id="folder" type="file" webkitdirectory></label>
@@ -72,12 +72,15 @@
   <script src="net.js?v=4"></script>
   <script src="logic.js?v=4"></script>
   <div id="audio">
-    <input id="volume" type="range" min="0" max="100" aria-label="Lautstärke der Musik">
+    <div id="sliders">
+      <label title="Musik">🎵 <input id="volume" type="range" min="0" max="100" aria-label="Lautstärke der Musik"></label>
+      <label title="Effekte">🎲 <input id="fxVolume" type="range" min="0" max="100" aria-label="Lautstärke der Effekte"></label>
+    </div>
     <button id="allSound"></button>
     <button id="speaker"></button>
   </div>
-  <script src="sound.js?v=4"></script>
+  <script src="sound.js?v=8"></script>
   <script src="media.js?v=4"></script>
-  <script src="app.js?v=4"></script>
+  <script src="app.js?v=8"></script>
 </body>
 </html>
